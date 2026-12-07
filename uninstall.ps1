@@ -1,0 +1,27 @@
+# Removes Taskbit. Your tasks stay in %APPDATA%\Taskbit unless you add -RemoveData.
+#   powershell -ExecutionPolicy Bypass -File uninstall.ps1 [-RemoveData]
+param([switch]$RemoveData)
+
+$installDir = Join-Path $env:LOCALAPPDATA 'Programs\Taskbit'
+
+Get-Process Taskbit -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Milliseconds 300
+
+Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Taskbit.lnk') -ErrorAction SilentlyContinue
+Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) 'Taskbit.lnk') -ErrorAction SilentlyContinue
+
+$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+if ($userPath) {
+    $kept = ($userPath -split ';') | Where-Object { $_ -and $_ -ne $installDir }
+    [Environment]::SetEnvironmentVariable('Path', ($kept -join ';'), 'User')
+}
+
+# The script may be running from inside the install folder, so delete it after this process ends.
+Start-Process cmd.exe -WindowStyle Hidden -ArgumentList '/c', "timeout /t 2 >nul & rmdir /s /q `"$installDir`""
+
+if ($RemoveData) {
+    Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'Taskbit') -ErrorAction SilentlyContinue
+    Write-Host 'Taskbit and its tasks were removed.'
+} else {
+    Write-Host "Taskbit was removed. Your tasks are still in $(Join-Path $env:APPDATA 'Taskbit')."
+}
