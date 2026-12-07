@@ -9,6 +9,7 @@
 # Options (environment variables, so they also work with the one-liner):
 #   $env:TASKBIT_LANG = 'ar'        app language: en (default) or ar
 #   $env:TASKBIT_NO_STARTUP = '1'   do not start Taskbit with Windows
+#   $env:TASKBIT_NO_CLAUDE = '1'    do not add the Taskbit skill to Claude Code (~/.claude/skills)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -47,7 +48,7 @@ if ($temp) { Remove-Item -Recurse -Force $temp -ErrorAction SilentlyContinue }
 $exe = Join-Path $installDir 'Taskbit.exe'
 $cli = Join-Path $installDir 'taskbit-cli.exe'
 
-# 4. Shortcuts: Start menu (right-click it > Pin to taskbar) and, unless turned off, Windows startup.
+# 4. Shortcuts: Start menu (opens the window) and, unless turned off, Windows startup (tray only).
 $shell = New-Object -ComObject WScript.Shell
 function New-Shortcut($path, $arguments) {
     $s = $shell.CreateShortcut($path)
@@ -75,12 +76,25 @@ if (($userPath -split ';') -notcontains $installDir) {
 }
 if (($env:Path -split ';') -notcontains $installDir) { $env:Path += ";$installDir" }
 
-# 6. Language, then start.
+# 6. Claude Code: if it is installed, add a skill so Claude manages tasks through taskbit-cli.
+$claudeDir = Join-Path $HOME '.claude'
+$skillSrc = Join-Path $installDir 'integrations\claude\SKILL.md'
+$skillNote = $null
+if ($env:TASKBIT_NO_CLAUDE -ne '1' -and (Test-Path $claudeDir) -and (Test-Path $skillSrc)) {
+    $skillDir = Join-Path $claudeDir 'skills\taskbit'
+    New-Item -ItemType Directory -Force $skillDir | Out-Null
+    Copy-Item $skillSrc (Join-Path $skillDir 'SKILL.md') -Force
+    $skillNote = " - Claude Code found: added the 'taskbit' skill, so Claude can read and add your tasks."
+}
+
+# 7. Language, then start quietly in the tray.
 if ($env:TASKBIT_LANG -in @('ar', 'en')) { & $cli config lang $env:TASKBIT_LANG | Out-Null }
-Start-Process $exe
+Start-Process $exe -ArgumentList '--tray', '--welcome'
 
 Write-Host ''
 Write-Host "Taskbit is installed in $installDir" -ForegroundColor Green
-Write-Host ' - Pin it: open Start, right-click Taskbit, choose Pin to taskbar.'
+Write-Host ' - It runs in the tray, next to the clock. Click its icon to open it.'
+Write-Host '   (On Windows 10 it may sit behind the ^ arrow: drag it out to keep it visible.)'
 Write-Host ' - Add tasks from a terminal:  taskbit-cli add "Call the bank" --date tomorrow --time 10:00'
+if ($skillNote) { Write-Host $skillNote }
 Write-Host (' - Uninstall:  powershell -ExecutionPolicy Bypass -File "' + (Join-Path $installDir 'uninstall.ps1') + '"')

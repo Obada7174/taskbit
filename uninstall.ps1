@@ -10,6 +10,8 @@ Start-Sleep -Milliseconds 300
 Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'Taskbit.lnk') -ErrorAction SilentlyContinue
 Remove-Item (Join-Path ([Environment]::GetFolderPath('Startup')) 'Taskbit.lnk') -ErrorAction SilentlyContinue
 
+Remove-Item -Recurse -Force (Join-Path $HOME '.claude\skills\taskbit') -ErrorAction SilentlyContinue
+
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($userPath) {
     $kept = ($userPath -split ';') | Where-Object { $_ -and $_ -ne $installDir }

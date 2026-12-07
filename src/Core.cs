@@ -15,8 +15,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("Taskbit")]
 [assembly: AssemblyProduct("Taskbit")]
 [assembly: AssemblyDescription("A tiny task list for the Windows taskbar")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace Taskbit
 {
@@ -413,7 +413,8 @@ namespace Taskbit
             { "Language",        new[] { "Language",                         "اللغة" } },
             { "Exit",            new[] { "Exit",                             "خروج" } },
             { "StillRunning",    new[] { "Still running here, so reminders keep working.", "البرنامج شغّال هون، والتذكيرات رح تضل توصلك." } },
-            { "Reminder",        new[] { "Reminder",                         "تذكير" } },
+            { "Welcome",         new[] { "Taskbit is running here, next to the clock. Click the icon to open it.", "Taskbit شغّال هون جنب الساعة. اكبس عالأيقونة لتفتحه." } },
+            { "Reminder",       new[] { "Reminder",                         "تذكير" } },
             { "LeftToday",       new[] { "{0} left today",                   "باقي {0} لليوم" } },
             { "AllClear",        new[] { "All clear",                        "خلصت مهام اليوم" } },
             { "EmptyTitle",      new[] { "Nothing to do",                    "ما في مهام" } },

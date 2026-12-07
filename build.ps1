@@ -77,6 +77,7 @@ if ($LASTEXITCODE) { throw 'Building taskbit-cli.exe failed.' }
 
 Copy-Item (Join-Path $root 'install.ps1'), (Join-Path $root 'uninstall.ps1'), (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md') $out -ErrorAction SilentlyContinue
 Copy-Item $icoPath $out
+Copy-Item (Join-Path $root 'integrations') $out -Recurse
 
 $zip = Join-Path $root 'dist\Taskbit-windows.zip'
 Compress-Archive -Path "$out\*" -DestinationPath $zip -Force

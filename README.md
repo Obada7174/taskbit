@@ -2,7 +2,7 @@
 
 <h1 align="center">Taskbit</h1>
 
-<p align="center">A tiny task list that lives on your Windows taskbar.<br>
+<p align="center">A tiny task list that lives quietly in your Windows tray, next to the clock.<br>
 Add tasks by hand, from a terminal, from your own programs, or by asking an AI assistant.</p>
 
 <p align="center">
@@ -22,7 +22,8 @@ Add tasks by hand, from a terminal, from your own programs, or by asking an AI a
 
 - One small window with your tasks grouped into **Overdue**, **Today**, **Tomorrow** and **Later**.
 - Pick a day with one click (**Today**, **Tomorrow** or the calendar) and, if you want, a **reminder time**. A Windows notification pops up when it is due.
-- Closing the window keeps Taskbit next to the clock, so reminders still arrive. It starts with Windows.
+- It is a tray app: no taskbar button. Click the icon by the clock to open it; click anywhere else and it tucks itself away. Reminders keep coming in the background, and it starts with Windows.
+- **Works with Claude Code out of the box:** if Claude Code is installed, the installer adds a `taskbit` skill, so "what do I have today?" or "add a meeting tomorrow at 5" just works, in the background.
 - **Light and dark mode**, following Windows by default.
 - **English and Arabic**, with a full right-to-left layout for Arabic.
 - A command-line tool, `taskbit-cli`, so scripts, other apps and AI assistants can add tasks in the background. The window picks changes up within two seconds.
@@ -39,10 +40,9 @@ irm https://raw.githubusercontent.com/Obada7174/taskbit/main/install.ps1 | iex
 
 **Or by hand:** download `Taskbit-windows.zip` from the [latest release](https://github.com/Obada7174/taskbit/releases/latest), unzip it, right-click `install.ps1` and choose *Run with PowerShell*. You can also run `Taskbit.exe` straight from the unzipped folder without installing.
 
-The installer puts Taskbit in `%LOCALAPPDATA%\Programs\Taskbit`, adds it to the Start menu and to Windows startup, and puts `taskbit-cli` on your PATH.
-**To pin it:** open Start, right-click *Taskbit*, choose *Pin to taskbar*.
+The installer puts Taskbit in `%LOCALAPPDATA%\Programs\Taskbit`, adds it to the Start menu and to Windows startup, puts `taskbit-cli` on your PATH, and (if you use Claude Code) adds the `taskbit` skill to `~/.claude/skills`. Taskbit then starts in the tray. On Windows 10 the icon may sit behind the **^** arrow; drag it next to the clock to keep it in view.
 
-Options, set before running the installer: `$env:TASKBIT_LANG = 'ar'` for Arabic, `$env:TASKBIT_NO_STARTUP = '1'` to skip starting with Windows.
+Options, set before running the installer: `$env:TASKBIT_LANG = 'ar'` for Arabic, `$env:TASKBIT_NO_STARTUP = '1'` to skip starting with Windows, `$env:TASKBIT_NO_CLAUDE = '1'` to skip the Claude Code skill.
 
 Uninstall: `powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\Taskbit\uninstall.ps1"` (add `-RemoveData` to delete your tasks too).
 
@@ -56,7 +56,9 @@ Uninstall: `powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs
 | Finish a task | Click its circle, or select it and press **Space**. |
 | Rename | Double-click it, or select it and press **F2**. |
 | Move to today or tomorrow, delete | Right-click it. **Delete** also deletes. |
-| Show finished tasks, keep on top, switch language | The buttons at the bottom. |
+| Show finished tasks, switch language | The buttons at the bottom. |
+| Keep it open while you work elsewhere | **On top** at the bottom (it then stays up instead of tucking away). |
+| Open or hide | Click the tray icon. |
 | Theme, quit | Right-click the tray icon. |
 
 ## Add tasks from anywhere
@@ -80,14 +82,9 @@ Times: `14:30`, `9`, `9:30pm`. Exit codes: `0` ok, `1` bad input, `2` task not f
 
 ### With an AI assistant
 
-Tell your assistant that `taskbit-cli` is installed, and what it can do. With Claude Code you can put this in your `CLAUDE.md`:
+**Claude Code:** the installer adds [`integrations/claude/SKILL.md`](integrations/claude/SKILL.md) as the `taskbit` skill in `~/.claude/skills`. Every Claude Code conversation then knows to use `taskbit-cli` whenever you ask about your tasks, in any language. It works in the background and never opens the window. "Add a task for Thursday: send the invoice at 3pm" becomes `taskbit-cli add "Send the invoice" --date 2026-12-10 --time 15:00`.
 
-```markdown
-My tasks live in Taskbit. When I ask what I have today or on a day, or ask you to add,
-finish, move or delete a task, use `taskbit-cli` (run `taskbit-cli help` for the commands).
-```
-
-Then "add a task for Thursday: send the invoice at 3pm" becomes `taskbit-cli add "Send the invoice" --date thursday --time 15:00`, and it shows up in the window right away.
+**Other assistants:** give them the same file as instructions, or tell them that `taskbit-cli` is installed and to run `taskbit-cli help`.
 
 ### From your own programs
 
@@ -146,11 +143,12 @@ Pull requests are welcome. Translations go in the `L` class in `Core.cs`.
 
 ## العربية
 
-**Taskbit** برنامج صغير لقائمة المهام، بيقعد عالتاسك بار بالويندوز.
+**Taskbit** برنامج صغير لقائمة المهام، بيقعد بهدوء جنب الساعة بالويندوز، من دون أيقونة عالتاسك بار.
 
 - بتضيف مهمة وبتختار يومها (اليوم، بكرا، أو من التقويم)، وإذا بدك بتحطلها وقت ليطلعلك تذكير.
 - المهام مقسّمة: متأخرة، اليوم، بكرا، لاحقاً.
-- إذا سكّرت الشباك بيضل شغّال جنب الساعة، كرمال التذكيرات توصلك.
+- بتفتحه من الأيقونة جنب الساعة، وبيختفي لحاله لما تكبس بمكان تاني. التذكيرات بتضل توصلك بالخلفية.
+- إذا عندك Claude Code، المثبّت بيضيف مهارة (skill) اسمها taskbit، فبتقدر تقول لـ Claude «شو عندي اليوم؟» أو «ضيفلي اجتماع بكرا الساعة 5» وبيشتغل عالبرنامج بالخلفية.
 - فيه وضع فاتح ووضع داكن، وبيدعم العربي من اليمين لليسار. اللغة الافتراضية إنكليزي، وبتبدّلها من زر اللغة تحت.
 - فيك تضيف مهام من الترمنال أو من برامجك أو من مساعد ذكاء اصطناعي متل Claude، عن طريق الأداة `taskbit-cli`، وكل هاد بالخلفية.
 - مهامك محفوظة بملف واحد على جهازك، من دون حساب ومن دون إنترنت.
@@ -161,7 +159,7 @@ Pull requests are welcome. Translations go in the `L` class in `Core.cs`.
 $env:TASKBIT_LANG = 'ar'; irm https://raw.githubusercontent.com/Obada7174/taskbit/main/install.ps1 | iex
 ```
 
-بعد التثبيت افتح قائمة ابدأ، واكبس كليك يمين على «Taskbit»، واختار «Pin to taskbar».
+بعد التثبيت بيشتغل لحاله جنب الساعة. بويندوز 10 ممكن تكون الأيقونة مخبّاية ورا السهم ^، اسحبها لجنب الساعة لتضل ظاهرة.
 
 البرنامج مفتوح المصدر برخصة MIT، يعني فيك تستعمله وتعدّل عليه وتحطه ضمن مشاريعك.
 

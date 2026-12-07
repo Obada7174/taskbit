@@ -24,6 +24,7 @@ namespace Taskbit
         static void Main(string[] args)
         {
             bool startHidden = args.Any(a => a == "--tray" || a == "/tray");
+            bool welcome = args.Contains("--welcome");
 
             bool firstInstance;
             Mutex instance = new Mutex(true, "Taskbit.App.Instance", out firstInstance);
@@ -40,7 +41,7 @@ namespace Taskbit
             Application.ThreadException += (s, e) => LogError(e.Exception);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm(startHidden, showSignal));
+            Application.Run(new MainForm(startHidden, welcome, showSignal));
             GC.KeepAlive(instance);
         }
 
@@ -643,7 +644,10 @@ namespace Taskbit
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);
-            if (!IsDisposed) BeginInvoke(new Action(Close));
+#if !SELFTEST
+            // (The self-test runs without focus, so there the pop-up must not close on its own.)
+            if (!IsDisposed && IsHandleCreated) BeginInvoke(new Action(() => { if (!IsDisposed) Close(); }));
+#endif
         }
 
         /// <summary>Opens under the anchor, aligned to its start edge, kept on screen.</summary>
@@ -656,7 +660,7 @@ namespace Taskbit
             if (p.Y + Height > wa.Bottom) p.Y = anchor.PointToScreen(Point.Empty).Y - Height - Ui.P(4);
             Location = p;
             Show(owner);
-            Activate();
+            if (!IsDisposed) Activate();
         }
     }
 
@@ -687,9 +691,14 @@ namespace Taskbit
         TaskItem menuTask;
         System.Windows.Forms.Timer timer;
 
-        public MainForm(bool startHidden, EventWaitHandle showSignal)
+        public MainForm(bool startHidden, bool welcome, EventWaitHandle showSignal)
         {
             allowShow = !startHidden;
+            // A tray app: no taskbar button, no minimize. It opens from the icon by the clock
+            // and tucks itself away when you click somewhere else.
+            ShowInTaskbar = false;
+            MinimizeBox = false;
+            MaximizeBox = false;
             config = Store.LoadConfig();
             L.Lang = config.lang;
             Ui.Init();
@@ -710,6 +719,13 @@ namespace Taskbit
             ApplyLanguage();
             ApplyTheme();
             ReloadIfChanged(true);
+
+            if (welcome)
+            {
+                System.Windows.Forms.Timer once = new System.Windows.Forms.Timer { Interval = 1200 };
+                once.Tick += (s, e) => { once.Stop(); tray.ShowBalloonTip(8000, "Taskbit", L.T("Welcome"), ToolTipIcon.Info); };
+                once.Start();
+            }
 
             timer = new System.Windows.Forms.Timer { Interval = 1500 };
             timer.Tick += (s, e) => OnTick();
@@ -995,16 +1011,47 @@ namespace Taskbit
         void ShowPopup(Control content, Control anchor)
         {
             if (openPopup != null && !openPopup.IsDisposed) openPopup.Close();
+            popupPicked = false;
             openPopup = new PopupForm(T, content);
-            openPopup.FormClosed += (s, e) => { if (Visible) Activate(); };
+            openPopup.FormClosed += (s, e) =>
+            {
+                // Picked something: come back to the window. Clicked elsewhere: let it tuck away.
+                if (popupPicked) { if (Visible) Activate(); }
+                else BeginInvoke(new Action(MaybeTuckAway));
+            };
             openPopup.ShowUnder(this, anchor, L.Rtl);
-            content.Focus();
+            if (!openPopup.IsDisposed) content.Focus();
         }
+
+        bool popupPicked;
 
         void ClosePopup()
         {
+            popupPicked = true;
             if (openPopup != null && !openPopup.IsDisposed) openPopup.Close();
             openPopup = null;
+        }
+
+        DateTime lastTucked = DateTime.MinValue;
+
+        /// <summary>Hide the window when the user has moved on to something else (unless pinned on top).</summary>
+        void MaybeTuckAway()
+        {
+#if SELFTEST
+            return;
+#else
+            if (!Visible || config.onTop) return;
+            if (Form.ActiveForm == this) return;
+            if (openPopup != null && !openPopup.IsDisposed && openPopup.Visible) return;
+            Hide();
+            lastTucked = DateTime.Now;
+#endif
+        }
+
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            if (IsHandleCreated) BeginInvoke(new Action(MaybeTuckAway));
         }
 
         void ShowDatePicker()
@@ -1195,6 +1242,9 @@ namespace Taskbit
 
         void ToggleWindow()
         {
+            // Clicking the tray icon first takes focus away, which already tucked the window away:
+            // that click meant "close", so don't pop it straight back up.
+            if ((DateTime.Now - lastTucked).TotalMilliseconds < 400) return;
             if (Visible && WindowState != FormWindowState.Minimized) Hide();
             else ShowWindow();
         }
@@ -1227,6 +1277,7 @@ namespace Taskbit
                     {
                         case 0: InvokeOnClick(chipTime, EventArgs.Empty); break;
                         case 1:
+                            File.AppendAllText(Path.Combine(dir, "selftest.log"), "taskbar button=" + ShowInTaskbar + "\n");
                             File.AppendAllText(Path.Combine(dir, "selftest.log"), "time popup visible=" + (openPopup != null && openPopup.Visible) + " bounds=" + (openPopup != null ? openPopup.Bounds.ToString() : "") + "\n");
                             if (openPopup != null) snap(openPopup, "popup-time");
                             ListBox lb = (ListBox)openPopup.Controls[0];
