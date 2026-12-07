@@ -33,7 +33,12 @@ if ($here -and (Test-Path (Join-Path $here 'Taskbit.exe'))) {
     $source = Join-Path $temp 'x'
 }
 
-# 2. Stop a running copy so its files can be replaced.
+# 2. Close a running copy so its files can be replaced. Ask it nicely first, so its tray icon
+#    goes away; only force it if it has not closed after a few seconds (older versions).
+$fresh = -not (Test-Path (Join-Path $installDir 'Taskbit.exe'))
+$quit = $null
+if ([Threading.EventWaitHandle]::TryOpenExisting('Taskbit.App.Quit', [ref]$quit)) { [void]$quit.Set() }
+for ($i = 0; $i -lt 30 -and (Get-Process Taskbit -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
 Get-Process Taskbit -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$installDir*" } | Stop-Process -Force
 Start-Sleep -Milliseconds 300
 
@@ -89,7 +94,7 @@ if ($env:TASKBIT_NO_CLAUDE -ne '1' -and (Test-Path $claudeDir) -and (Test-Path $
 
 # 7. Language, then start quietly in the tray.
 if ($env:TASKBIT_LANG -in @('ar', 'en')) { & $cli config lang $env:TASKBIT_LANG | Out-Null }
-Start-Process $exe -ArgumentList '--tray', '--welcome'
+if ($fresh) { Start-Process $exe -ArgumentList '--tray', '--welcome' } else { Start-Process $exe -ArgumentList '--tray' }
 
 Write-Host ''
 Write-Host "Taskbit is installed in $installDir" -ForegroundColor Green

@@ -4,6 +4,9 @@ param([switch]$RemoveData)
 
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Taskbit'
 
+$quit = $null
+if ([Threading.EventWaitHandle]::TryOpenExisting('Taskbit.App.Quit', [ref]$quit)) { [void]$quit.Set() }
+for ($i = 0; $i -lt 30 -and (Get-Process Taskbit -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
 Get-Process Taskbit -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 300
 

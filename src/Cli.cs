@@ -22,6 +22,7 @@ namespace Taskbit
   taskbit-cli edit <id> [--title X] [--date D] [--time T|none]
   taskbit-cli remove <id>                         delete a task
   taskbit-cli open                                show the Taskbit window
+  taskbit-cli quit                                close Taskbit (removes its tray icon)
   taskbit-cli path                                print the data file location
   taskbit-cli config lang ar|en                   app language
 
@@ -66,6 +67,7 @@ namespace Taskbit
                     case "rm":
                     case "delete": return Remove(args);
                     case "open": return Open();
+                    case "quit": return Quit();
                     case "path": Console.WriteLine(Store.TasksPath); return 0;
                     case "config": return ConfigCmd(args);
                     default: return Fail("Unknown command: " + cmd + "\nRun 'taskbit-cli help'.", 1);
@@ -209,6 +211,19 @@ namespace Taskbit
             string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Taskbit.exe");
             if (!File.Exists(exe)) return Fail("Taskbit.exe not found next to taskbit-cli.exe.", 2);
             Process.Start(exe);
+            return 0;
+        }
+
+        static int Quit()
+        {
+            System.Threading.EventWaitHandle quit;
+            if (!System.Threading.EventWaitHandle.TryOpenExisting("Taskbit.App.Quit", out quit))
+            {
+                Console.WriteLine("Taskbit is not running.");
+                return 0;
+            }
+            quit.Set();
+            Console.WriteLine("Asked Taskbit to close.");
             return 0;
         }
 

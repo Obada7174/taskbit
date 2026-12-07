@@ -25,6 +25,10 @@ namespace Taskbit
         {
             bool startHidden = args.Any(a => a == "--tray" || a == "/tray");
             bool welcome = args.Contains("--welcome");
+#if SELFTEST
+            // Draws the pickers straight into image files: no window, no tray icon, no focus change.
+            if (args.Length == 2 && args[0] == "--render") { RenderPickers(args[1]); return; }
+#endif
 
             bool firstInstance;
             Mutex instance = new Mutex(true, "Taskbit.App.Instance", out firstInstance);
@@ -44,6 +48,36 @@ namespace Taskbit
             Application.Run(new MainForm(startHidden, welcome, showSignal));
             GC.KeepAlive(instance);
         }
+
+#if SELFTEST
+        static void RenderPickers(string dir)
+        {
+            try { SetProcessDPIAware(); } catch { }
+            Ui.Init();
+            Directory.CreateDirectory(dir);
+            foreach (string lang in new[] { "en", "ar" })
+                foreach (bool dark in new[] { false, true })
+                {
+                    L.Lang = lang;
+                    Theme t = new Theme();
+                    t.Set(dark);
+                    RightToLeft rtl = lang == "ar" ? RightToLeft.Yes : RightToLeft.No;
+                    string tag = lang + (dark ? "-dark" : "-light");
+
+                    CalendarView cal = new CalendarView(t, DateTime.Today.AddDays(3), DateTime.Today) { RightToLeft = rtl };
+                    cal.HoverCell = 20;
+                    TimeView tv = new TimeView(t, "17:30", 9) { RightToLeft = rtl };
+                    tv.HoverKey = "h9";
+                    foreach (Control c in new Control[] { cal, tv })
+                        using (Bitmap b = new Bitmap(c.Width, c.Height))
+                        using (Graphics g = Graphics.FromImage(b))
+                        {
+                            if (c is CalendarView) ((CalendarView)c).Render(g); else ((TimeView)c).Render(g);
+                            b.Save(Path.Combine(dir, (c is CalendarView ? "calendar-" : "time-") + tag + ".png"));
+                        }
+                }
+        }
+#endif
 
         /// <summary>Errors go to %APPDATA%\Taskbit\error.log instead of a crash dialog.</summary>
         public static void LogError(Exception ex)
@@ -99,7 +133,7 @@ namespace Taskbit
         public static float S = 1f;
         public static int P(float v) { return (int)Math.Round(v * S); }
 
-        public static Font Base, Input, Title, Small, Group, Icon, IconSmall, IconBig, Strike;
+        public static Font Base, Input, Title, Heading, Big, Small, Group, Icon, IconSmall, IconBig, Strike;
 
         public static void Init()
         {
@@ -114,6 +148,8 @@ namespace Taskbit
             Icon = new Font("Segoe MDL2 Assets", 10f);
             IconSmall = new Font("Segoe MDL2 Assets", 7f);
             IconBig = new Font("Segoe MDL2 Assets", 26f);
+            Heading = new Font("Segoe UI Semibold", 11f);
+            Big = new Font("Segoe UI Semibold", 22f);
         }
 
         public const string GlyphAdd = "", GlyphCheck = "", GlyphCalendar = "", GlyphClock = "",
@@ -613,6 +649,316 @@ namespace Taskbit
         public override Color CheckPressedBackground { get { return T.AccentSoft; } }
     }
 
+    static class Cultures
+    {
+        public static CultureInfo Display()
+        {
+            CultureInfo ci = (CultureInfo)(L.Rtl ? new CultureInfo("ar-SY") : new CultureInfo("en-GB")).Clone();
+            ci.DateTimeFormat.Calendar = new GregorianCalendar();
+            return ci;
+        }
+    }
+
+    /// <summary>Custom month calendar: round day cells, today ring, accent selection, month arrows.</summary>
+    class CalendarView : Painted
+    {
+        public DateTime Month, Selected, MinDate;
+        public event Action<DateTime> Picked;
+        public int HoverCell = -1, HoverNav; // HoverNav: -1 previous, 1 next
+
+        public CalendarView(Theme t, DateTime selected, DateTime minDate) : base(t)
+        {
+            SetStyle(ControlStyles.Selectable, true);
+            Selected = selected.Date;
+            MinDate = minDate.Date;
+            Month = new DateTime(Selected.Year, Selected.Month, 1);
+            Size = new Size(Ui.P(292), Ui.P(318));
+        }
+
+        CultureInfo Ci { get { return Cultures.Display(); } }
+        int CellW { get { return (Width - Ui.P(28)) / 7; } }
+        int CellH { get { return Ui.P(38); } }
+        int GridTop { get { return Ui.P(88); } }
+
+        DateTime GridStart
+        {
+            get
+            {
+                int off = ((int)Month.DayOfWeek - (int)Ci.DateTimeFormat.FirstDayOfWeek + 7) % 7;
+                return Month.AddDays(-off);
+            }
+        }
+
+        Rectangle Cell(int i) { int cw = CellW; return new Rectangle(X(Ui.P(14) + (i % 7) * cw, cw), GridTop + (i / 7) * CellH, cw, CellH); }
+        Rectangle PrevRect { get { int s = Ui.P(32); return new Rectangle(X(Width - Ui.P(14) - s * 2 - Ui.P(4), s), Ui.P(14), s, s); } }
+        Rectangle NextRect { get { int s = Ui.P(32); return new Rectangle(X(Width - Ui.P(14) - s, s), Ui.P(14), s, s); } }
+        bool CanGoBack { get { return Month > new DateTime(MinDate.Year, MinDate.Month, 1); } }
+
+        public void ShiftMonth(int delta)
+        {
+            if (delta < 0 && !CanGoBack) return;
+            Month = Month.AddMonths(delta);
+            Invalidate();
+        }
+
+        public void Render(Graphics g) { OnPaint(new PaintEventArgs(g, ClientRectangle)); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(T.Bg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            CultureInfo ci = Ci;
+            TextFormatFlags start = Rtl ? TextFormatFlags.Right : TextFormatFlags.Left;
+
+            // header: month and year, then the two arrows
+            int titleW = Width - Ui.P(28) - Ui.P(72);
+            TextRenderer.DrawText(g, Month.ToString("MMMM yyyy", ci), Ui.Heading, new Rectangle(X(Ui.P(18), titleW), Ui.P(14), titleW, Ui.P(32)), T.Text, Ui.Text(Rtl, start));
+            DrawNav(g, PrevRect, Rtl ? "" : "", HoverNav == -1, CanGoBack);
+            DrawNav(g, NextRect, Rtl ? "" : "", HoverNav == 1, true);
+
+            // weekday initials
+            for (int c = 0; c < 7; c++)
+            {
+                DayOfWeek dow = (DayOfWeek)(((int)ci.DateTimeFormat.FirstDayOfWeek + c) % 7);
+                string name = L.Rtl ? ci.DateTimeFormat.GetShortestDayName(dow) : ci.DateTimeFormat.GetAbbreviatedDayName(dow).Substring(0, 2);
+                Rectangle r = Cell(c);
+                TextRenderer.DrawText(g, name, Ui.Group, new Rectangle(r.X, Ui.P(56), r.Width, Ui.P(24)), T.Muted, Ui.Centered);
+            }
+
+            DateTime first = GridStart, today = DateTime.Today;
+            for (int i = 0; i < 42; i++)
+            {
+                DateTime d = first.AddDays(i);
+                Rectangle r = Cell(i);
+                int s = Math.Min(r.Width, r.Height) - Ui.P(4);
+                RectangleF dot = new RectangleF(r.X + (r.Width - s) / 2f, r.Y + (r.Height - s) / 2f, s, s);
+                bool inMonth = d.Month == Month.Month;
+                bool disabled = d < MinDate;
+                bool selected = d == Selected;
+
+                Color fg = disabled ? T.Border : (inMonth ? T.Text : T.Muted);
+                if (selected)
+                {
+                    Ui.FillRound(g, T.Accent, dot, s / 2f);
+                    fg = T.OnAccent;
+                }
+                else
+                {
+                    if (i == HoverCell && !disabled) Ui.FillRound(g, T.Surface, dot, s / 2f);
+                    if (d == today)
+                    {
+                        using (Pen p = new Pen(T.Accent, 1.5f * Ui.S)) g.DrawEllipse(p, dot.X + 1, dot.Y + 1, dot.Width - 2, dot.Height - 2);
+                        fg = T.Accent;
+                    }
+                }
+                TextRenderer.DrawText(g, d.Day.ToString(CultureInfo.InvariantCulture), d == today || selected ? Ui.Group : Ui.Small, r, fg, Ui.Centered);
+            }
+        }
+
+        void DrawNav(Graphics g, Rectangle r, string glyph, bool hover, bool enabled)
+        {
+            if (hover && enabled) Ui.FillRound(g, T.Surface, r, r.Width / 2f);
+            TextRenderer.DrawText(g, glyph, Ui.IconSmall, r, enabled ? T.Text : T.Border, Ui.Centered);
+        }
+
+        int HitCell(Point p)
+        {
+            for (int i = 0; i < 42; i++) if (Cell(i).Contains(p)) return i;
+            return -1;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int h = HitCell(e.Location);
+            int n = PrevRect.Contains(e.Location) ? -1 : NextRect.Contains(e.Location) ? 1 : 0;
+            if (h != HoverCell || n != HoverNav) { HoverCell = h; HoverNav = n; Invalidate(); }
+            bool clickable = n != 0 || (h >= 0 && GridStart.AddDays(h) >= MinDate);
+            Cursor = clickable ? Cursors.Hand : Cursors.Default;
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e) { HoverCell = -1; HoverNav = 0; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            Focus();
+            if (PrevRect.Contains(e.Location)) { ShiftMonth(-1); return; }
+            if (NextRect.Contains(e.Location)) { ShiftMonth(1); return; }
+            int h = HitCell(e.Location);
+            if (h < 0) return;
+            DateTime d = GridStart.AddDays(h);
+            if (d < MinDate) return;
+            Selected = d;
+            Invalidate();
+            if (Picked != null) Picked(d);
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e) { ShiftMonth(e.Delta > 0 ? -1 : 1); base.OnMouseWheel(e); }
+
+        protected override bool IsInputKey(Keys k)
+        {
+            return k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down || base.IsInputKey(k);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            int step = 0;
+            if (e.KeyCode == Keys.Left) step = Rtl ? 1 : -1;
+            else if (e.KeyCode == Keys.Right) step = Rtl ? -1 : 1;
+            else if (e.KeyCode == Keys.Up) step = -7;
+            else if (e.KeyCode == Keys.Down) step = 7;
+            else if (e.KeyCode == Keys.PageUp) { ShiftMonth(-1); return; }
+            else if (e.KeyCode == Keys.PageDown) { ShiftMonth(1); return; }
+            else if (e.KeyCode == Keys.Enter) { if (Picked != null) Picked(Selected); return; }
+            if (step != 0)
+            {
+                DateTime d = Selected.AddDays(step);
+                if (d >= MinDate) { Selected = d; Month = new DateTime(d.Year, d.Month, 1); Invalidate(); }
+                e.Handled = true;
+            }
+            base.OnKeyDown(e);
+        }
+    }
+
+    /// <summary>Custom time picker: big readout, 24 hour pills, quarter-hour pills, clear and set buttons.</summary>
+    class TimeView : Painted
+    {
+        public int Hour, Minute;
+        public event Action<string> Picked; // HH:mm, or null for "no reminder"
+        public string HoverKey;
+
+        public TimeView(Theme t, string current, int defaultHour) : base(t)
+        {
+            SetStyle(ControlStyles.Selectable, true);
+            string v;
+            if (current != null && Dates.TryParseTime(current, out v))
+            {
+                Hour = int.Parse(v.Substring(0, 2));
+                Minute = int.Parse(v.Substring(3, 2));
+            }
+            else { Hour = defaultHour; Minute = 0; }
+            Size = new Size(Ui.P(292), Ui.P(352));
+        }
+
+        public string Value { get { return Hour.ToString("00") + ":" + Minute.ToString("00"); } }
+
+        int HoursTop { get { return Ui.P(92); } }
+        int PillH { get { return Ui.P(34); } }
+        int MinutesTop { get { return HoursTop + PillH * 4 + Ui.P(14); } }
+        int FooterTop { get { return MinutesTop + PillH + Ui.P(18); } }
+
+        Rectangle HourRect(int h) { int cw = (Width - Ui.P(28)) / 6; return new Rectangle(X(Ui.P(14) + (h % 6) * cw, cw), HoursTop + (h / 6) * PillH, cw, PillH); }
+        Rectangle MinuteRect(int i) { int cw = (Width - Ui.P(28)) / 4; return new Rectangle(X(Ui.P(14) + i * cw, cw), MinutesTop, cw, PillH); }
+
+        Rectangle SetRect
+        {
+            get
+            {
+                int w = Math.Max(Ui.P(96), TextRenderer.MeasureText(L.T("SetTime"), Ui.Small).Width + Ui.P(32));
+                return new Rectangle(X(Width - Ui.P(14) - w, w), FooterTop, w, Ui.P(34));
+            }
+        }
+
+        Rectangle NoneRect
+        {
+            get
+            {
+                int w = TextRenderer.MeasureText(L.T("NoTime"), Ui.Small).Width + Ui.P(28);
+                return new Rectangle(X(Ui.P(14), w), FooterTop, w, Ui.P(34));
+            }
+        }
+
+        public void Render(Graphics g) { OnPaint(new PaintEventArgs(g, ClientRectangle)); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(T.Bg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            TextFormatFlags start = Rtl ? TextFormatFlags.Right : TextFormatFlags.Left;
+            int w = Width - Ui.P(36);
+
+            TextRenderer.DrawText(g, L.T("TimeTip"), Ui.Group, new Rectangle(X(Ui.P(18), w), Ui.P(14), w, Ui.P(20)), T.Muted, Ui.Text(Rtl, start));
+            TextRenderer.DrawText(g, Value, Ui.Big, new Rectangle(X(Ui.P(16), w), Ui.P(34), w, Ui.P(48)), T.Text, Ui.Text(false, start));
+
+            for (int h = 0; h < 24; h++)
+                Pill(g, HourRect(h), h.ToString("00"), h == Hour, HoverKey == "h" + h);
+            int[] mins = { 0, 15, 30, 45 };
+            for (int i = 0; i < 4; i++)
+                Pill(g, MinuteRect(i), ":" + mins[i].ToString("00"), mins[i] == Minute, HoverKey == "m" + i);
+
+            Rectangle none = NoneRect;
+            if (HoverKey == "none") Ui.FillRound(g, T.Surface, none, none.Height / 2f);
+            TextRenderer.DrawText(g, L.T("NoTime"), Ui.Small, none, T.Muted, Ui.Centered | (Rtl ? TextFormatFlags.RightToLeft : 0));
+
+            Rectangle set = SetRect;
+            Ui.FillRound(g, HoverKey == "set" ? T.AccentHover : T.Accent, set, set.Height / 2f);
+            TextRenderer.DrawText(g, L.T("SetTime"), Ui.Small, set, T.OnAccent, Ui.Centered | (Rtl ? TextFormatFlags.RightToLeft : 0));
+        }
+
+        void Pill(Graphics g, Rectangle r, string text, bool selected, bool hover)
+        {
+            RectangleF p = new RectangleF(r.X + Ui.P(2), r.Y + Ui.P(2), r.Width - Ui.P(4), r.Height - Ui.P(4));
+            if (selected) Ui.FillRound(g, T.Accent, p, p.Height / 2f);
+            else if (hover) Ui.FillRound(g, T.Surface, p, p.Height / 2f);
+            TextRenderer.DrawText(g, text, selected ? Ui.Group : Ui.Small, r, selected ? T.OnAccent : T.Text, Ui.Centered);
+        }
+
+        string Hit(Point p)
+        {
+            for (int h = 0; h < 24; h++) if (HourRect(h).Contains(p)) return "h" + h;
+            for (int i = 0; i < 4; i++) if (MinuteRect(i).Contains(p)) return "m" + i;
+            if (SetRect.Contains(p)) return "set";
+            if (NoneRect.Contains(p)) return "none";
+            return null;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            string k = Hit(e.Location);
+            if (k != HoverKey) { HoverKey = k; Invalidate(); }
+            Cursor = k != null ? Cursors.Hand : Cursors.Default;
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e) { HoverKey = null; Invalidate(); base.OnMouseLeave(e); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            Focus();
+            string k = Hit(e.Location);
+            if (k == null) return;
+            if (k == "set") { Commit(); return; }
+            if (k == "none") { if (Picked != null) Picked(null); return; }
+            if (k[0] == 'h') Hour = int.Parse(k.Substring(1));
+            else Minute = int.Parse(k.Substring(1)) * 15;
+            Invalidate();
+            if (e.Clicks == 2) Commit(); // double-click a pill to set it straight away
+        }
+
+        public void Commit() { if (Picked != null) Picked(Value); }
+
+        protected override bool IsInputKey(Keys k)
+        {
+            return k == Keys.Left || k == Keys.Right || k == Keys.Up || k == Keys.Down || base.IsInputKey(k);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Up) Hour = (Hour + 23) % 24;
+            else if (e.KeyCode == Keys.Down) Hour = (Hour + 1) % 24;
+            else if (e.KeyCode == Keys.Left) Minute = (Minute + (Rtl ? 15 : 45)) % 60;
+            else if (e.KeyCode == Keys.Right) Minute = (Minute + (Rtl ? 45 : 15)) % 60;
+            else if (e.KeyCode == Keys.Enter) { Commit(); return; }
+            else if (e.KeyCode == Keys.Delete) { if (Picked != null) Picked(null); return; }
+            else { base.OnKeyDown(e); return; }
+            Minute = Minute / 15 * 15;
+            Invalidate();
+            e.Handled = true;
+        }
+    }
+
     /// <summary>A borderless pop-up under a chip (date or time). Closes on Esc or when it loses focus.</summary>
     class PopupForm : Form
     {
@@ -639,6 +985,17 @@ namespace Taskbit
                 cp.ClassStyle |= 0x20000; // CS_DROPSHADOW
                 return cp;
             }
+        }
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            // Rounded corners on Windows 11 (ignored on Windows 10).
+            int round = 2;
+            try { DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { }
         }
 
         protected override void OnDeactivate(EventArgs e)
@@ -743,6 +1100,17 @@ namespace Taskbit
             });
             waiter.IsBackground = true;
             waiter.Start();
+
+            // "taskbit-cli quit" and the installer use this to close Taskbit properly,
+            // so its tray icon goes away instead of being left behind.
+            EventWaitHandle quitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "Taskbit.App.Quit");
+            Thread quitter = new Thread(() =>
+            {
+                quitSignal.WaitOne();
+                try { BeginInvoke(new Action(() => { reallyExit = true; Close(); })); } catch { }
+            });
+            quitter.IsBackground = true;
+            quitter.Start();
         }
 
         bool WantDark()
@@ -1006,7 +1374,6 @@ namespace Taskbit
         }
 
         PopupForm openPopup;
-        Action timePick;
 
         void ShowPopup(Control content, Control anchor)
         {
@@ -1056,51 +1423,18 @@ namespace Taskbit
 
         void ShowDatePicker()
         {
-            MonthCalendar cal = new MonthCalendar { MaxSelectionCount = 1, MinDate = DateTime.Today, ShowWeekNumbers = false };
-            cal.SetDate(selDay);
-            IntPtr created = cal.Handle; // SingleMonthSize is only right once the control exists
-            cal.Size = cal.SingleMonthSize;
-            cal.DateSelected += (s, e) => { selDay = e.Start.Date; ClosePopup(); UpdateChips(); input.Box.Focus(); };
+            CalendarView cal = new CalendarView(T, selDay, DateTime.Today) { RightToLeft = RightToLeft };
+            cal.Picked += d => { selDay = d; ClosePopup(); UpdateChips(); input.Box.Focus(); };
             ShowPopup(cal, chipDate);
         }
 
         void ShowTimePicker()
         {
-            ListBox lb = new ListBox
-            {
-                BorderStyle = BorderStyle.None, Font = Ui.Base, IntegralHeight = false,
-                Size = new Size(Ui.P(130), Ui.P(260)), BackColor = T.Bg, ForeColor = T.Text, RightToLeft = RightToLeft
-            };
-            lb.Items.Add(L.T("NoTime"));
-            int next = -1;
-            int nowMin = DateTime.Now.Hour * 60 + DateTime.Now.Minute;
-            for (int m = 6 * 60; m < 24 * 60; m += 15)
-            {
-                string t = (m / 60).ToString("00") + ":" + (m % 60).ToString("00");
-                lb.Items.Add(t);
-                if (next < 0 && (selDay > DateTime.Today || m > nowMin + 15)) next = lb.Items.Count - 1;
-                if (t == selTime) lb.SelectedIndex = lb.Items.Count - 1;
-            }
-            if (lb.SelectedIndex < 0 && selTime != null && lb.Items.Contains(selTime) == false)
-            {
-                lb.Items.Insert(1, selTime);
-                lb.SelectedIndex = 1;
-            }
-            int top = Math.Max(0, (lb.SelectedIndex > 0 ? lb.SelectedIndex : Math.Max(1, next)) - 3);
-
-            Action pick = null;
-            timePick = pick = () =>
-            {
-                if (lb.SelectedIndex < 0) return;
-                selTime = lb.SelectedIndex == 0 ? null : (string)lb.SelectedItem;
-                ClosePopup();
-                UpdateChips();
-                input.Box.Focus();
-            };
-            lb.MouseClick += (s, e) => pick();
-            lb.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; pick(); } };
-            ShowPopup(lb, chipTime);
-            lb.TopIndex = top;
+            // Default: the next full hour today, 09:00 on another day.
+            int defHour = selDay > DateTime.Today ? 9 : Math.Min(23, DateTime.Now.Hour + 1);
+            TimeView tv = new TimeView(T, selTime, defHour) { RightToLeft = RightToLeft };
+            tv.Picked += v => { selTime = v; ClosePopup(); UpdateChips(); input.Box.Focus(); };
+            ShowPopup(tv, chipTime);
         }
 
         // ---------- data ----------
@@ -1280,9 +1614,9 @@ namespace Taskbit
                             File.AppendAllText(Path.Combine(dir, "selftest.log"), "taskbar button=" + ShowInTaskbar + "\n");
                             File.AppendAllText(Path.Combine(dir, "selftest.log"), "time popup visible=" + (openPopup != null && openPopup.Visible) + " bounds=" + (openPopup != null ? openPopup.Bounds.ToString() : "") + "\n");
                             if (openPopup != null) snap(openPopup, "popup-time");
-                            ListBox lb = (ListBox)openPopup.Controls[0];
-                            lb.SelectedItem = "18:30";
-                            timePick();
+                            TimeView tv = (TimeView)openPopup.Controls[0];
+                            tv.Hour = 18; tv.Minute = 30;
+                            tv.Commit();
                             break;
                         case 2: InvokeOnClick(chipDate, EventArgs.Empty); break;
                         case 3:
