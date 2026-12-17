@@ -1540,14 +1540,16 @@ namespace Taskbit
             List<TaskItem> due = data.tasks.Where(t => !t.done && !t.notified && t.GetDueAt().HasValue && t.GetDueAt().Value <= now).ToList();
             if (due.Count == 0) return;
 
-            // Reminders missed by more than an hour (the app was closed) are marked quietly.
-            List<TaskItem> show = due.Where(t => now - t.GetDueAt().Value < TimeSpan.FromHours(1)).ToList();
+            // Reminders missed by more than an hour (the computer was off or asleep) are marked quietly,
+            // unless the task asked to catch up: then it still shows for the rest of the day or its hours.
+            List<TaskItem> show = due.Where(t => now < t.ShowUntil().Value).ToList();
             HashSet<string> ids = new HashSet<string>(due.Select(t => t.id));
             Change(d => { foreach (TaskItem t in d.tasks) if (ids.Contains(t.id)) t.notified = true; });
 
             if (show.Count > 0)
             {
-                string body = string.Join("\n", show.Select(t => t.time + "  " + t.title));
+                string body = string.Join("\n", show.Select(t =>
+                    t.time + "  " + t.title + (now - t.GetDueAt().Value >= TimeSpan.FromMinutes(5) ? "  (" + L.T("Missed") + ")" : "")));
                 tray.ShowBalloonTip(15000, L.T("Reminder"), body, ToolTipIcon.Info);
                 System.Media.SystemSounds.Asterisk.Play();
             }

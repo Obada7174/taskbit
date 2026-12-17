@@ -15,8 +15,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("Taskbit")]
 [assembly: AssemblyProduct("Taskbit")]
 [assembly: AssemblyDescription("A tiny task list for the Windows taskbar")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace Taskbit
 {
@@ -31,6 +31,12 @@ namespace Taskbit
         public bool done { get; set; }
         /// <summary>true once the reminder for this task was shown</summary>
         public bool notified { get; set; }
+        /// <summary>
+        /// Off (null) by default. If the reminder was missed because the computer was off or asleep,
+        /// "day" still shows it later the same day, and "6h" shows it up to 6 hours after its time.
+        /// Without it, a reminder missed by more than an hour is skipped.
+        /// </summary>
+        public string catchUp { get; set; }
         public string createdAt { get; set; }
         public string doneAt { get; set; }
 
@@ -50,6 +56,18 @@ namespace Taskbit
             TimeSpan t;
             if (!TimeSpan.TryParseExact(time, "hh\\:mm", CultureInfo.InvariantCulture, out t)) return null;
             return GetDay().Add(t);
+        }
+
+        /// <summary>The last moment a due reminder is still shown: one hour after it, or later with catchUp.</summary>
+        public DateTime? ShowUntil()
+        {
+            DateTime? due = GetDueAt();
+            if (!due.HasValue) return null;
+            DateTime normal = due.Value.AddHours(1);
+            if (catchUp == "day") { DateTime end = due.Value.Date.AddDays(1); return end > normal ? end : normal; }
+            int hours;
+            if (Dates.TryParseCatchUpHours(catchUp, out hours)) { DateTime end = due.Value.AddHours(hours); return end > normal ? end : normal; }
+            return normal;
         }
 
         /// <summary>Sort key: date, then timed tasks by time, then all-day tasks, then creation.</summary>
@@ -330,6 +348,29 @@ namespace Taskbit
             return true;
         }
 
+        /// <summary>Reads a stored catch-up window in hours: "6h" (or "6" from the command line).</summary>
+        public static bool TryParseCatchUpHours(string s, out int hours)
+        {
+            hours = 0;
+            if (string.IsNullOrWhiteSpace(s)) return false;
+            string t = s.Trim().ToLowerInvariant();
+            if (t.EndsWith("h")) t = t.Substring(0, t.Length - 1);
+            return int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out hours) && hours >= 1 && hours <= 72;
+        }
+
+        /// <summary>Accepts day, today, اليوم, 6, 6h, or none/off. Returns the stored form ("day", "6h") or null for off.</summary>
+        public static bool TryParseCatchUp(string s, out string value)
+        {
+            value = null;
+            if (string.IsNullOrWhiteSpace(s)) return false;
+            string t = s.Trim().ToLowerInvariant();
+            if (t == "none" || t == "off" || t == "-") return true;
+            if (t == "day" || t == "today" || t == "اليوم") { value = "day"; return true; }
+            int h;
+            if (TryParseCatchUpHours(t, out h)) { value = h + "h"; return true; }
+            return false;
+        }
+
         public static string Iso(DateTime d) { return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
     }
 
@@ -416,6 +457,7 @@ namespace Taskbit
             { "StillRunning",    new[] { "Still running here, so reminders keep working.", "البرنامج شغّال هون، والتذكيرات رح تضل توصلك." } },
             { "Welcome",         new[] { "Taskbit is running here, next to the clock. Click the icon to open it.", "Taskbit شغّال هون جنب الساعة. اكبس عالأيقونة لتفتحه." } },
             { "Reminder",       new[] { "Reminder",                         "تذكير" } },
+            { "Missed",         new[] { "missed",                           "فاتك" } },
             { "LeftToday",       new[] { "{0} left today",                   "باقي {0} لليوم" } },
             { "AllClear",        new[] { "All clear",                        "خلصت مهام اليوم" } },
             { "EmptyTitle",      new[] { "Nothing to do",                    "ما في مهام" } },
