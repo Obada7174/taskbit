@@ -20,7 +20,7 @@ Add tasks by hand, from a terminal, from your own programs, or by asking an AI a
 
 ## What it does
 
-- One small window with your tasks grouped into **Overdue**, **Today**, **Tomorrow** and **Later**.
+- One small window that opens on **today's tasks**. Step to the day before or after, pick any day from the calendar, or press **All** to see every open task grouped into **Overdue**, **Today**, **Tomorrow** and **Later**.
 - Pick a day with one click (**Today**, **Tomorrow** or the calendar) and, if you want, a **reminder time**. A Windows notification pops up when it is due.
 - It is a tray app: no taskbar button. Click the icon by the clock to open it; click anywhere else and it tucks itself away. Reminders keep coming in the background, and it starts with Windows.
 - **Works with Claude Code out of the box:** if Claude Code is installed, the installer adds a `taskbit` skill, so "what do I have today?" or "add a meeting tomorrow at 5" just works, in the background.
@@ -53,6 +53,7 @@ Uninstall: `powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs
 | Do this | How |
 |---|---|
 | Add a task | Type it and press **Enter**. Pick **Today**, **Tomorrow** or a date first, and the clock for a reminder. |
+| See another day | The arrows step a day back or forward; the day button opens a calendar. **All** shows every open task. The window always starts on today. |
 | Finish a task | Click its circle, or select it and press **Space**. |
 | Rename | Double-click it, or select it and press **F2**. |
 | Move to today or tomorrow, delete | Right-click it. **Delete** also deletes. |
@@ -148,7 +149,7 @@ Pull requests are welcome. Translations go in the `L` class in `Core.cs`.
 **Taskbit** برنامج صغير لقائمة المهام، بيقعد بهدوء جنب الساعة بالويندوز، من دون أيقونة عالتاسك بار.
 
 - بتضيف مهمة وبتختار يومها (اليوم، بكرا، أو من التقويم)، وإذا بدك بتحطلها وقت ليطلعلك تذكير.
-- المهام مقسّمة: متأخرة، اليوم، بكرا، لاحقاً.
+- النافذة بتفتح على مهام اليوم بس. بالأسهم بتروح ليوم قبل أو بعد، ومن زر اليوم بتختار أي يوم من التقويم، وزر «الكل» بيعرض كل المهام مقسّمة: متأخرة، اليوم، بكرا، لاحقاً.
 - بتفتحه من الأيقونة جنب الساعة، وبيختفي لحاله لما تكبس بمكان تاني. التذكيرات بتضل توصلك بالخلفية.
 - إذا عندك Claude Code، المثبّت بيضيف مهارة (skill) اسمها taskbit، فبتقدر تقول لـ Claude «شو عندي اليوم؟» أو «ضيفلي اجتماع بكرا الساعة 5» وبيشتغل عالبرنامج بالخلفية.
 - فيه وضع فاتح ووضع داكن، وبيدعم العربي من اليمين لليسار. اللغة الافتراضية إنكليزي، وبتبدّلها من زر اللغة تحت.

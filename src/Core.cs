@@ -15,8 +15,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("Taskbit")]
 [assembly: AssemblyProduct("Taskbit")]
 [assembly: AssemblyDescription("A tiny task list for the Windows taskbar")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace Taskbit
 {
@@ -437,6 +437,11 @@ namespace Taskbit
             { "Today",           new[] { "Today",                            "اليوم" } },
             { "Tomorrow",        new[] { "Tomorrow",                         "بكرا" } },
             { "Upcoming",        new[] { "Later",                            "لاحقاً" } },
+            { "Yesterday",       new[] { "Yesterday",                        "مبارح" } },
+            { "ViewAll",         new[] { "All",                              "الكل" } },
+            { "PrevDay",         new[] { "Previous day",                     "اليوم اللي قبل" } },
+            { "NextDay",         new[] { "Next day",                         "اليوم اللي بعد" } },
+            { "ViewDayTip",      new[] { "Show another day",                 "اعرض يوم تاني" } },
             { "Done",            new[] { "Completed",                        "المنجزة" } },
             { "ShowDone",        new[] { "Completed",                        "المنجزة" } },
             { "OnTop",           new[] { "On top",                           "فوق النوافذ" } },
