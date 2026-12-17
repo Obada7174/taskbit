@@ -154,6 +154,7 @@ namespace Taskbit
 
         public const string GlyphAdd = "", GlyphCheck = "", GlyphCalendar = "", GlyphClock = "",
             GlyphPin = "", GlyphGlobe = "", GlyphDone = "";
+        public const string GlyphLeft = "\uE76B", GlyphRight = "\uE76C", GlyphList = "\uEA37";
 
         public static GraphicsPath Round(RectangleF r, float radius)
         {
@@ -1031,14 +1032,17 @@ namespace Taskbit
         DateTime lastWrite = DateTime.MinValue;
         DateTime lastDay = DateTime.Today;
         DateTime selDay = DateTime.Today;
+        /// <summary>The one day the list shows (today when Taskbit starts), or null for every open task grouped by day.</summary>
+        DateTime? viewDay = DateTime.Today;
         string selTime;
         bool allowShow, reallyExit, toldAboutTray;
 
         HeaderView header;
-        Panel inputArea, chipRow, footer;
+        Panel inputArea, chipRow, viewRow, footer;
         InputBox input;
-        FlowLayoutPanel dayChips, footerChips;
+        FlowLayoutPanel dayChips, viewChips, footerChips;
         Chip chipToday, chipTomorrow, chipDate, chipTime, chipAdd, chipDone, chipTop, chipLang;
+        Chip chipPrev, chipViewDay, chipNext, chipAll;
         TaskList list;
         ToolTip tips;
         NotifyIcon tray;
@@ -1157,6 +1161,21 @@ namespace Taskbit
             inputArea.Controls.Add(chipRow);
             inputArea.Controls.Add(input);
 
+            // Which day the list shows: one day (today by default), or everything.
+            viewRow = new Panel { Dock = DockStyle.Top, Height = Ui.P(40), Padding = new Padding(Ui.P(14), 0, Ui.P(14), Ui.P(8)) };
+            viewRow.Paint += (s, e) => { using (Pen p = new Pen(T.Border)) e.Graphics.DrawLine(p, 0, viewRow.Height - 1, viewRow.Width, viewRow.Height - 1); };
+            viewChips = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Padding = Padding.Empty, Margin = Padding.Empty };
+            chipPrev = new Chip(T, Ui.GlyphLeft);
+            chipViewDay = new Chip(T, Ui.GlyphCalendar);
+            chipNext = new Chip(T, Ui.GlyphRight);
+            chipAll = new Chip(T, Ui.GlyphList);
+            chipPrev.Click += (s, e) => SetViewDay((viewDay ?? DateTime.Today).AddDays(-1));
+            chipNext.Click += (s, e) => SetViewDay((viewDay ?? DateTime.Today).AddDays(1));
+            chipViewDay.Click += (s, e) => { if (viewDay.HasValue) ShowViewDayPicker(); else SetViewDay(DateTime.Today); };
+            chipAll.Click += (s, e) => SetViewDay(viewDay.HasValue ? (DateTime?)null : DateTime.Today);
+            viewChips.Controls.AddRange(new Control[] { chipPrev, chipViewDay, chipNext, chipAll });
+            viewRow.Controls.Add(viewChips);
+
             list = new TaskList(T) { Dock = DockStyle.Fill };
             list.ToggleRequested += t => BeginInvoke(new Action(() => SetDone(t.id, !t.done)));
             list.RenameRequested += (t, title) => BeginInvoke(new Action(() => Rename(t.id, title)));
@@ -1176,6 +1195,7 @@ namespace Taskbit
             footer.Controls.Add(footerChips);
 
             Controls.Add(list);
+            Controls.Add(viewRow);
             Controls.Add(inputArea);
             Controls.Add(header);
             Controls.Add(footer);
@@ -1220,7 +1240,11 @@ namespace Taskbit
             chipAdd.Dock = rtl ? DockStyle.Left : DockStyle.Right;
             Padding m = rtl ? new Padding(Ui.P(6), 0, 0, 0) : new Padding(0, 0, Ui.P(6), 0);
             foreach (Control c in dayChips.Controls) c.Margin = m;
+            foreach (Control c in viewChips.Controls) c.Margin = m;
             foreach (Control c in footerChips.Controls) c.Margin = m;
+            // Earlier days sit on the reading-start side, so the arrows swap in Arabic.
+            chipPrev.Glyph = rtl ? Ui.GlyphRight : Ui.GlyphLeft;
+            chipNext.Glyph = rtl ? Ui.GlyphLeft : Ui.GlyphRight;
 
             chipToday.Text = L.T("Today");
             chipTomorrow.Text = L.T("Tomorrow");
@@ -1230,6 +1254,10 @@ namespace Taskbit
             chipLang.Text = L.T("LangSwitch");
             tips.SetToolTip(chipDate, L.T("PickDate"));
             tips.SetToolTip(chipTime, L.T("TimeTip"));
+            chipAll.Text = L.T("ViewAll");
+            tips.SetToolTip(chipPrev, L.T("PrevDay"));
+            tips.SetToolTip(chipNext, L.T("NextDay"));
+            tips.SetToolTip(chipViewDay, L.T("ViewDayTip"));
 
             miToday.Text = L.T("MoveToday");
             miTomorrow.Text = L.T("MoveTomorrow");
@@ -1255,7 +1283,7 @@ namespace Taskbit
         void ApplyTheme()
         {
             BackColor = T.Bg;
-            foreach (Control c in new Control[] { header, inputArea, chipRow, dayChips, footer, footerChips, list })
+            foreach (Control c in new Control[] { header, inputArea, chipRow, dayChips, viewRow, viewChips, footer, footerChips, list })
                 c.BackColor = T.Bg;
             input.Restyle();
             foreach (ToolStripMenuItem mi in new[] { miThemeSystem, miThemeLight, miThemeDark })
@@ -1370,7 +1398,41 @@ namespace Taskbit
             chipDate.Text = custom ? ShortDay(selDay) : "";
             chipTime.Selected = selTime != null;
             chipTime.Text = selTime ?? "";
-            foreach (Chip c in new[] { chipToday, chipTomorrow, chipDate, chipTime, chipAdd, chipDone, chipTop, chipLang }) c.Fit();
+
+            chipViewDay.Text = viewDay.HasValue ? DayLabel(viewDay.Value) : L.T("Today");
+            chipViewDay.Selected = viewDay.HasValue;
+            chipAll.Selected = !viewDay.HasValue;
+            chipPrev.Visible = chipNext.Visible = viewDay.HasValue;
+            foreach (Chip c in new[] { chipToday, chipTomorrow, chipDate, chipTime, chipAdd, chipDone, chipTop, chipLang, chipPrev, chipViewDay, chipNext, chipAll }) { c.Fit(); c.Invalidate(); }
+        }
+
+        /// <summary>Today, Tomorrow, Yesterday, or a short date.</summary>
+        string DayLabel(DateTime d)
+        {
+            DateTime today = DateTime.Today;
+            if (d == today) return L.T("Today");
+            if (d == today.AddDays(1)) return L.T("Tomorrow");
+            if (d == today.AddDays(-1)) return L.T("Yesterday");
+            return ShortDay(d);
+        }
+
+        /// <summary>Shows one day in the list, or every open task when day is null.
+        /// New tasks then go to the shown day too, unless it is in the past.</summary>
+        void SetViewDay(DateTime? day)
+        {
+            viewDay = day.HasValue ? day.Value.Date : (DateTime?)null;
+            if (viewDay.HasValue && viewDay.Value >= DateTime.Today) selDay = viewDay.Value;
+            else if (!viewDay.HasValue) selDay = DateTime.Today;
+            UpdateChips();
+            Fill();
+        }
+
+        void ShowViewDayPicker()
+        {
+            // Past days can be looked at too, so the calendar goes back a year.
+            CalendarView cal = new CalendarView(T, viewDay ?? DateTime.Today, DateTime.Today.AddYears(-1)) { RightToLeft = RightToLeft };
+            cal.Picked += d => { ClosePopup(); SetViewDay(d); };
+            ShowPopup(cal, chipViewDay);
         }
 
         PopupForm openPopup;
@@ -1462,12 +1524,23 @@ namespace Taskbit
             List<TaskItem> open = data.tasks.Where(t => !t.done).OrderBy(t => t.SortKey(), StringComparer.Ordinal).ToList();
             List<Row> rows = new List<Row>();
 
-            AddGroup(rows, L.T("Overdue"), open.Where(t => t.GetDay() < today), t => ShortDay(t.GetDay()), true);
-            AddGroup(rows, L.T("Today"), open.Where(t => t.GetDay() == today), t => t.time ?? "", false);
-            AddGroup(rows, L.T("Tomorrow"), open.Where(t => t.GetDay() == tomorrow), t => t.time ?? "", false);
-            AddGroup(rows, L.T("Upcoming"), open.Where(t => t.GetDay() > tomorrow), t => ShortDay(t.GetDay()) + (t.HasTime() ? "  " + t.time : ""), false);
-            if (config.showDone)
-                AddGroup(rows, L.T("Done"), data.tasks.Where(t => t.done).OrderByDescending(t => t.doneAt ?? "", StringComparer.Ordinal).Take(50), t => ShortDay(t.GetDay()), false);
+            if (viewDay.HasValue)
+            {
+                // One day only: that day's open tasks, and its finished ones when "Completed" is on.
+                DateTime v = viewDay.Value;
+                AddGroup(rows, DayLabel(v), open.Where(t => t.GetDay() == v), t => t.time ?? "", false);
+                if (config.showDone)
+                    AddGroup(rows, L.T("Done"), data.tasks.Where(t => t.done && t.GetDay() == v).OrderByDescending(t => t.doneAt ?? "", StringComparer.Ordinal), t => t.time ?? "", false);
+            }
+            else
+            {
+                AddGroup(rows, L.T("Overdue"), open.Where(t => t.GetDay() < today), t => ShortDay(t.GetDay()), true);
+                AddGroup(rows, L.T("Today"), open.Where(t => t.GetDay() == today), t => t.time ?? "", false);
+                AddGroup(rows, L.T("Tomorrow"), open.Where(t => t.GetDay() == tomorrow), t => t.time ?? "", false);
+                AddGroup(rows, L.T("Upcoming"), open.Where(t => t.GetDay() > tomorrow), t => ShortDay(t.GetDay()) + (t.HasTime() ? "  " + t.time : ""), false);
+                if (config.showDone)
+                    AddGroup(rows, L.T("Done"), data.tasks.Where(t => t.done).OrderByDescending(t => t.doneAt ?? "", StringComparer.Ordinal).Take(50), t => ShortDay(t.GetDay()), false);
+            }
             list.SetRows(rows);
 
             int left = open.Count(t => t.GetDay() <= today);
@@ -1526,6 +1599,8 @@ namespace Taskbit
         {
             if (DateTime.Today != lastDay)
             {
+                // After midnight, a list that was showing "today" moves on to the new today.
+                if (viewDay == lastDay) viewDay = DateTime.Today;
                 lastDay = DateTime.Today;
                 UpdateChips();
                 ReloadIfChanged(true);
@@ -1631,15 +1706,33 @@ namespace Taskbit
                             InvokeOnClick(chipAdd, EventArgs.Empty);
                             break;
                         case 5:
+                            // The list opens on today, so a task three days ahead is not in it yet.
                             snap(this, "main-after-add");
-                            File.AppendAllText(Path.Combine(dir, "selftest.log"), "tasks=" + data.tasks.Count + " first=" + (data.tasks.Count > 0 ? data.tasks[0].title + " " + data.tasks[0].date + " " + data.tasks[0].time : "") + "\n");
+                            File.AppendAllText(Path.Combine(dir, "selftest.log"), "view=" + (viewDay.HasValue ? Dates.Iso(viewDay.Value) : "all") + " tasks=" + data.tasks.Count + " first=" + (data.tasks.Count > 0 ? data.tasks[0].title + " " + data.tasks[0].date + " " + data.tasks[0].time : "") + "\n");
+                            InvokeOnClick(chipNext, EventArgs.Empty);
+                            InvokeOnClick(chipNext, EventArgs.Empty);
+                            InvokeOnClick(chipNext, EventArgs.Empty);
+                            break;
+                        case 6:
+                            snap(this, "view-day");
+                            File.AppendAllText(Path.Combine(dir, "selftest.log"), "view=" + (viewDay.HasValue ? Dates.Iso(viewDay.Value) : "all") + " selDay=" + Dates.Iso(selDay) + "\n");
                             list.Focus();
                             list.SelectedId = data.tasks[0].id;
                             SetDone(data.tasks[0].id, true);
                             break;
-                        case 6:
+                        case 7:
                             File.AppendAllText(Path.Combine(dir, "selftest.log"), "done=" + data.tasks[0].done + "\n");
                             snap(this, "main-after-done");
+                            InvokeOnClick(chipAll, EventArgs.Empty);
+                            break;
+                        case 8:
+                            File.AppendAllText(Path.Combine(dir, "selftest.log"), "view=" + (viewDay.HasValue ? Dates.Iso(viewDay.Value) : "all") + "\n");
+                            snap(this, "view-all");
+                            InvokeOnClick(chipViewDay, EventArgs.Empty);
+                            break;
+                        case 9:
+                            File.AppendAllText(Path.Combine(dir, "selftest.log"), "view=" + (viewDay.HasValue ? Dates.Iso(viewDay.Value) : "all") + "\n");
+                            snap(this, "view-today");
                             t.Stop(); reallyExit = true; Close();
                             break;
                     }
