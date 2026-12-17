@@ -73,12 +73,13 @@ taskbit-cli list --date friday  # one day
 taskbit-cli list --json         # machine-readable
 taskbit-cli done 3b6            # an id, or the first few characters of one
 taskbit-cli edit 3b6 --date +2 --time none
+taskbit-cli add "Claim the free game" --time 19:00 --catch-up day   # still reminds later that day if the PC was off
 taskbit-cli remove 3b6
 taskbit-cli open                # bring the window up
 ```
 
 Dates: `2026-12-10`, `today`, `tomorrow`, `+3`, a weekday (`thu`, `thursday`, `الخميس`), or `بكرا`.
-Times: `14:30`, `9`, `9:30pm`. Exit codes: `0` ok, `1` bad input, `2` task not found.
+Times: `14:30`, `9`, `9:30pm`. Catch-up (off by default): `--catch-up day` or `--catch-up 6` shows a reminder you missed because the computer was off or asleep, later the same day or up to 6 hours late; without it a reminder missed by more than an hour is skipped. Exit codes: `0` ok, `1` bad input, `2` task not found.
 
 ### With an AI assistant
 
@@ -101,6 +102,7 @@ Run `taskbit-cli ... --json` from any language. Or read and write the data file 
       "time": "10:00",
       "done": false,
       "notified": false,
+      "catchUp": null,
       "createdAt": "2026-12-07T23:08:10",
       "doneAt": null
     }

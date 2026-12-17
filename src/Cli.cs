@@ -14,12 +14,12 @@ namespace Taskbit
     {
         const string Usage = @"taskbit-cli - tasks for the Taskbit taskbar app
 
-  taskbit-cli add <title> [--date D] [--time T]   add a task (date defaults to today)
+  taskbit-cli add <title> [--date D] [--time T] [--catch-up C]   add a task (date defaults to today)
   taskbit-cli list [--all] [--date D]             open tasks (overdue, today, upcoming)
   taskbit-cli today                               open tasks for today and overdue
   taskbit-cli done <id>                           mark done
   taskbit-cli undo <id>                           mark not done
-  taskbit-cli edit <id> [--title X] [--date D] [--time T|none]
+  taskbit-cli edit <id> [--title X] [--date D] [--time T|none] [--catch-up C|none]
   taskbit-cli remove <id>                         delete a task
   taskbit-cli open                                show the Taskbit window
   taskbit-cli quit                                close Taskbit (removes its tray icon)
@@ -28,6 +28,9 @@ namespace Taskbit
 
   D: 2026-12-10 | today | tomorrow | +3 | thursday | thu | الخميس | بكرا
   T: 14:30 | 9 | 9:30pm
+  C: day | 6 | 6h | none   (off by default) if the computer was off or asleep at the reminder time,
+     still show it when it is back: for the rest of that day, or for up to that many hours.
+     Without it, a reminder missed by more than an hour is skipped.
   <id> may be the first few characters of the id.
   Add --json to any command for machine-readable output.";
 
@@ -117,6 +120,13 @@ namespace Taskbit
             return t;
         }
 
+        static string ParseCatchUpOrThrow(string s)
+        {
+            string c;
+            if (!Dates.TryParseCatchUp(s, out c)) throw new ArgumentException("Cannot read catch-up '" + s + "'. Use day, a number of hours from 1 to 72 (6 or 6h), or none.");
+            return c;
+        }
+
         static TaskItem FindOrThrow(TaskData d, string id)
         {
             bool ambiguous;
@@ -128,18 +138,27 @@ namespace Taskbit
         static void Print(TaskItem t, string verb)
         {
             if (json) { Console.WriteLine(Store.ToJson(t)); return; }
-            Console.WriteLine(verb + " [" + t.id + "] " + t.title + "  - " + t.date + (t.HasTime() ? " " + t.time : ""));
+            Console.WriteLine(verb + " [" + t.id + "] " + t.title + "  - " + t.date + (t.HasTime() ? " " + t.time : "") + CatchUpNote(t));
+        }
+
+        static string CatchUpNote(TaskItem t)
+        {
+            if (string.IsNullOrEmpty(t.catchUp)) return "";
+            return t.catchUp == "day" ? "  (catch up: rest of the day)" : "  (catch up: " + t.catchUp + ")";
         }
 
         static int Add(List<string> args)
         {
             string dateArg = TakeOption(args, "--date", "-d");
             string timeArg = TakeOption(args, "--time", "-t");
+            string catchArg = TakeOption(args, "--catch-up");
             string title = string.Join(" ", args).Trim();
-            if (title.Length == 0) return Fail("Usage: taskbit-cli add <title> [--date D] [--time T]", 1);
+            if (title.Length == 0) return Fail("Usage: taskbit-cli add <title> [--date D] [--time T] [--catch-up C]", 1);
             DateTime day = dateArg == null ? DateTime.Today : ParseDayOrThrow(dateArg);
             string time = timeArg == null ? null : ParseTimeOrThrow(timeArg);
+            string catchUp = catchArg == null ? null : ParseCatchUpOrThrow(catchArg);
             TaskItem task = Store.NewTask(title, day, time);
+            task.catchUp = catchUp;
             Store.Update(d => d.tasks.Add(task));
             Print(task, "Added");
             return 0;
@@ -161,7 +180,7 @@ namespace Taskbit
             foreach (TaskItem t in items)
             {
                 string mark = t.done ? "[x]" : (t.GetDay() < today ? "[!]" : "[ ]");
-                Console.WriteLine(mark + " " + t.id + "  " + t.date + (t.HasTime() ? " " + t.time : "      ") + "  " + t.title);
+                Console.WriteLine(mark + " " + t.id + "  " + t.date + (t.HasTime() ? " " + t.time : "      ") + "  " + t.title + CatchUpNote(t));
             }
             return 0;
         }
@@ -179,11 +198,13 @@ namespace Taskbit
             string title = TakeOption(args, "--title");
             string dateArg = TakeOption(args, "--date", "-d");
             string timeArg = TakeOption(args, "--time", "-t");
-            if (args.Count != 1 || (title == null && dateArg == null && timeArg == null))
-                return Fail("Usage: taskbit-cli edit <id> [--title X] [--date D] [--time T|none]", 1);
+            string catchArg = TakeOption(args, "--catch-up");
+            if (args.Count != 1 || (title == null && dateArg == null && timeArg == null && catchArg == null))
+                return Fail("Usage: taskbit-cli edit <id> [--title X] [--date D] [--time T|none] [--catch-up C|none]", 1);
             string newDate = dateArg == null ? null : Dates.Iso(ParseDayOrThrow(dateArg));
             bool clearTime = timeArg != null && (timeArg == "none" || timeArg == "-");
             string newTime = timeArg == null || clearTime ? null : ParseTimeOrThrow(timeArg);
+            string newCatchUp = catchArg == null ? null : ParseCatchUpOrThrow(catchArg);
 
             TaskItem task = Store.Update(d =>
             {
@@ -192,6 +213,7 @@ namespace Taskbit
                 if (newDate != null) { t.date = newDate; t.notified = false; }
                 if (clearTime) t.time = null;
                 else if (newTime != null) { t.time = newTime; t.notified = false; }
+                if (catchArg != null) t.catchUp = newCatchUp;
                 return t;
             });
             Print(task, "Updated");
