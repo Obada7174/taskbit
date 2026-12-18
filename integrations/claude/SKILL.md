@@ -9,6 +9,7 @@ The user's tasks live in Taskbit, a small tray app. Work with it only through `t
 
 - Never open the Taskbit window, and never use screenshots, computer use or the mouse for it. The app sees every change within two seconds by itself.
 - If `taskbit-cli` is not on PATH (a shell opened before installing), use `%LOCALAPPDATA%\Programs\Taskbit\taskbit-cli.exe`.
+- Tasks live in `%USERPROFILE%\.taskbit\tasks.json`. If `taskbit-cli path` prints a path under AppData, Taskbit is 1.4 or older: from the Claude desktop app, its tasks would land in a private copy the window never shows, so offer to update Taskbit first.
 - If neither exists, Taskbit is not installed: offer `irm https://raw.githubusercontent.com/Obada7174/taskbit/main/install.ps1 | iex`.
 
 ## Commands

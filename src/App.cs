@@ -79,7 +79,7 @@ namespace Taskbit
         }
 #endif
 
-        /// <summary>Errors go to %APPDATA%\Taskbit\error.log instead of a crash dialog.</summary>
+        /// <summary>Errors go to %USERPROFILE%\.taskbit\error.log instead of a crash dialog.</summary>
         public static void LogError(Exception ex)
         {
             try

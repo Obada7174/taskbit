@@ -90,7 +90,9 @@ Times: `14:30`, `9`, `9:30pm`. Catch-up (off by default): `--catch-up day` or `-
 
 ### From your own programs
 
-Run `taskbit-cli ... --json` from any language. Or read and write the data file directly: `%APPDATA%\Taskbit\tasks.json` (`taskbit-cli path` prints it; set `TASKBIT_HOME` to keep it somewhere else).
+Run `taskbit-cli ... --json` from any language. Or read and write the data file directly: `%USERPROFILE%\.taskbit\tasks.json` (`taskbit-cli path` prints it; set `TASKBIT_HOME` to keep it somewhere else).
+
+The data lives in your user folder rather than in AppData on purpose. Windows gives packaged apps, such as the Claude desktop app, a private copy of AppData that also covers every program they start. A `taskbit-cli` run from inside such an app would then write tasks the Taskbit window never sees. Taskbit 1.4 and earlier used `%APPDATA%\Taskbit`; 1.5 copies that folder over the first time it runs and leaves the old one as a backup.
 
 ```json
 {

@@ -15,8 +15,8 @@ using System.Web.Script.Serialization;
 [assembly: AssemblyTitle("Taskbit")]
 [assembly: AssemblyProduct("Taskbit")]
 [assembly: AssemblyDescription("A tiny task list for the Windows taskbar")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 namespace Taskbit
 {
@@ -97,14 +97,47 @@ namespace Taskbit
     {
         static readonly Mutex DataLock = new Mutex(false, "Taskbit.DataLock");
 
+        static bool migrated;
+
+        /// <summary>
+        /// %USERPROFILE%\.taskbit, or TASKBIT_HOME if set.
+        /// Not under AppData: Windows gives packaged apps (the Claude desktop app, for one) and every
+        /// program they start a private copy of AppData, so a taskbit-cli run from there would write
+        /// tasks the Taskbit window never sees. The user profile folder itself is shared by everyone.
+        /// </summary>
         public static string Dir
         {
             get
             {
                 string env = Environment.GetEnvironmentVariable("TASKBIT_HOME");
                 if (!string.IsNullOrEmpty(env)) return env;
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Taskbit");
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".taskbit");
+                if (!migrated) { migrated = true; MigrateFrom(OldDir, dir); }
+                return dir;
             }
+        }
+
+        /// <summary>Where Taskbit 1.4 and earlier kept their data.</summary>
+        public static string OldDir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Taskbit"); }
+        }
+
+        /// <summary>The first time the new folder is used, copies the old tasks and settings into it.
+        /// The old folder is left as it was, as a backup.</summary>
+        static void MigrateFrom(string oldDir, string newDir)
+        {
+            try
+            {
+                if (File.Exists(Path.Combine(newDir, "tasks.json"))) return;
+                Directory.CreateDirectory(newDir);
+                foreach (string name in new[] { "tasks.json", "config.json" })
+                {
+                    string from = Path.Combine(oldDir, name), to = Path.Combine(newDir, name);
+                    if (File.Exists(from) && !File.Exists(to)) File.Copy(from, to);
+                }
+            }
+            catch { }
         }
 
         public static string TasksPath { get { return Path.Combine(Dir, "tasks.json"); } }

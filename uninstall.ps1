@@ -1,4 +1,4 @@
-# Removes Taskbit. Your tasks stay in %APPDATA%\Taskbit unless you add -RemoveData.
+# Removes Taskbit. Your tasks stay in %USERPROFILE%\.taskbit unless you add -RemoveData.
 #   powershell -ExecutionPolicy Bypass -File uninstall.ps1 [-RemoveData]
 param([switch]$RemoveData)
 
@@ -25,8 +25,9 @@ if ($userPath) {
 Start-Process cmd.exe -WindowStyle Hidden -ArgumentList '/c', "timeout /t 2 >nul & rmdir /s /q `"$installDir`""
 
 if ($RemoveData) {
-    Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'Taskbit') -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force (Join-Path $env:USERPROFILE '.taskbit') -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'Taskbit') -ErrorAction SilentlyContinue  # Taskbit 1.4 and earlier
     Write-Host 'Taskbit and its tasks were removed.'
 } else {
-    Write-Host "Taskbit was removed. Your tasks are still in $(Join-Path $env:APPDATA 'Taskbit')."
+    Write-Host "Taskbit was removed. Your tasks are still in $(Join-Path $env:USERPROFILE '.taskbit')."
 }
